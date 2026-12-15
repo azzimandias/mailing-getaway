@@ -6,10 +6,29 @@ use Psr\Http\Message\ServerRequestInterface as Request;
 use Psr\Http\Server\RequestHandlerInterface;
 use Slim\Routing\RouteCollectorProxy;
 
+function readSyncBody(Request $request, int $limit): string
+{
+    $stream = $request->getBody();
+    $bytes = '';
+    // A single read can return just the first chunk of php://input.
+    while (!$stream->eof() && strlen($bytes) <= $limit) {
+        $chunk = $stream->read(min(65536, $limit + 1 - strlen($bytes)));
+        if ($chunk === '') {
+            if (!$stream->eof()) {
+                throw new RuntimeException('Incomplete sync request body');
+            }
+            break;
+        }
+        $bytes .= $chunk;
+    }
+
+    return $bytes;
+}
+
 $sync = $app->group('/sync/v1', function (RouteCollectorProxy $routes) use ($db, $tokenPath) {
     $routes->put('/images/'.$tokenPath, function (Request $request, Response $response, array $args) use ($db) {
         $limit = 15 * 1024 * 1024;
-        $bytes = $request->getBody()->read($limit + 1);
+        $bytes = readSyncBody($request, $limit);
         if (strlen($bytes) > $limit) {
             return $response->withStatus(413);
         }
@@ -29,7 +48,7 @@ $sync = $app->group('/sync/v1', function (RouteCollectorProxy $routes) use ($db,
     });
 
     $routes->put('/recipients/'.$tokenPath, function (Request $request, Response $response, array $args) use ($db) {
-        $json = $request->getBody()->read(1048577);
+        $json = readSyncBody($request, 1048576);
         if (strlen($json) > 1048576) {
             return $response->withStatus(413);
         }

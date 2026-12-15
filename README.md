@@ -17,6 +17,37 @@ openssl rand -hex 32
 docker compose up -d --build
 ```
 
+### Если публичный HTTPS обслуживает прокси
+
+Когда прокси передаёт HTTP на порт 80 с исходным Host, а ERP обращается к шлюзу по внутренней сети, задайте на st в `.env` оба адреса Caddy одной строкой:
+
+```dotenv
+MAIL_DOMAIN="http://st.arstel.com, https://mailing-gateway.internal"
+```
+
+Выполните на st из каталога проекта:
+
+```sh
+docker compose up -d --no-deps caddy
+docker compose exec -T caddy cat /data/caddy/pki/authorities/local/root.crt
+```
+
+Скопируйте публичный сертификат из доверенной SSH-сессии вместе со строками BEGIN и END в `/etc/mailing-gateway-ca.crt` на ERP. Файл должен быть доступен PHP для чтения. В окружении PHP сопоставьте имя `mailing-gateway.internal` с адресом `10.2.13.20` через внутренний DNS или `/etc/hosts`. Проверьте с ERP:
+
+```sh
+curl -i --cacert /etc/mailing-gateway-ca.crt https://mailing-gateway.internal/sync/v1/events
+```
+
+Ожидается 401 с заголовком `WWW-Authenticate: Bearer`. Для этого режима добавьте в `.env` ERP следующие параметры вместе с `MAILINGS_IMAGE_GATEWAY_KEY`:
+
+```dotenv
+MAILINGS_IMAGE_GATEWAY_URL=https://st.arstel.com
+MAILINGS_IMAGE_UPLOAD_URL=https://mailing-gateway.internal
+MAILINGS_IMAGE_UPLOAD_CA=/etc/mailing-gateway-ca.crt
+```
+
+Адрес загрузки и файл доверенного сертификата применяются только при отправке картинки. Если адрес загрузки пуст, ERP отправляет файл по публичному адресу шлюза.
+
 ## Обмен с ERP
 
 Все запросы к `/sync/v1` требуют заголовок `Authorization: Bearer <ERP_SYNC_KEY>`. Токены изображений и адресатов задаёт ERP, формат — 64 латинские буквы и цифры. Сервису достаточно токена адресата для связи события с локальной записью.
