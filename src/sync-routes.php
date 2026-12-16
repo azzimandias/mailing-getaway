@@ -33,7 +33,7 @@ $sync = $app->group('/sync/v1', function (RouteCollectorProxy $routes) use ($db,
             return $response->withStatus(413);
         }
         $mime = $bytes === '' ? null : (@getimagesizefromstring($bytes)['mime'] ?? null);
-        if (!in_array($mime, ['image/jpeg', 'image/png'], true)) {
+        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/gif'], true)) {
             return $response->withStatus(415);
         }
         $digest = hash('sha256', $bytes);
